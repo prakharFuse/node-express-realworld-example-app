@@ -3,7 +3,7 @@ import { RegisterInput } from './register-input.model';
 import prisma from '../../../prisma/prisma-client';
 import HttpException from '../../models/http-exception.model';
 import { RegisteredUser } from './registered-user.model';
-import generateToken, { renewToken } from './token.utils';
+import generateToken, { getTokenId, renewToken } from './token.utils';
 import { TokenPayload } from './token-payload.model';
 import { User } from './user.model';
 
@@ -183,4 +183,27 @@ export const updateUser = async (userPayload: any, id: number, token: TokenPaylo
     ...user,
     token: renewToken(token),
   };
+};
+
+export const isTokenRevoked = async (token: TokenPayload): Promise<boolean> => {
+  const [user, revokedToken] = await Promise.all([
+    prisma.user.findUnique({
+      where: {
+        id: token.user?.id,
+      },
+      select: {
+        tokenVersion: true,
+      },
+    }),
+    prisma.revokedToken.findUnique({
+      where: {
+        jti: getTokenId(token),
+      },
+      select: {
+        jti: true,
+      },
+    }),
+  ]);
+
+  return !user || (token.tokenVersion ?? 0) !== user.tokenVersion || !!revokedToken;
 };
