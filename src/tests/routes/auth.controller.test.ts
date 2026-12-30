@@ -15,7 +15,12 @@ let userExists: boolean;
 let tokenVersion: number;
 let revokedTokenIds: Set<string>;
 
-const request = (method: string, path: string, token?: string, scheme = 'Token') =>
+const request = (
+  method: string,
+  path: string,
+  token?: string,
+  scheme = 'Token'
+) =>
   fetch(`${baseUrl}${path}`, {
     method,
     headers: token ? { Authorization: `${scheme} ${token}` } : {},
@@ -24,9 +29,12 @@ const request = (method: string, path: string, token?: string, scheme = 'Token')
 // The payload the previous release signed: no `tokenVersion` and no `jti`.
 const signOlderToken = (ageInSeconds: number) =>
   jwt.sign(
-    { user: { id: USER_ID }, iat: Math.floor(Date.now() / 1000) - ageInSeconds },
+    {
+      user: { id: USER_ID },
+      iat: Math.floor(Date.now() / 1000) - ageInSeconds,
+    },
     process.env.JWT_SECRET,
-    { expiresIn: '60d' },
+    { expiresIn: '60d' }
   );
 
 beforeAll((done) => {
@@ -93,7 +101,7 @@ describe('POST /api/users/logout', () => {
       const response = await request('GET', '/api/user', token, scheme);
 
       expect(response.status).toBe(401);
-    },
+    }
   );
 
   test('should reject a token renewed before the logout', async () => {
@@ -165,7 +173,11 @@ describe('POST /api/users/logout-all', () => {
   test('should accept a token issued with the new version', async () => {
     await request('POST', '/api/users/logout-all', generateToken(USER_ID, 0));
 
-    const response = await request('GET', '/api/user', generateToken(USER_ID, 1));
+    const response = await request(
+      'GET',
+      '/api/user',
+      generateToken(USER_ID, 1)
+    );
 
     expect(response.status).toBe(200);
   });
@@ -217,9 +229,15 @@ describe('revocation check failures', () => {
   });
 
   test('should return 500 when the denylist cannot be read', async () => {
-    prismaMock.revokedToken.findUnique.mockRejectedValue(new Error('database unavailable'));
+    prismaMock.revokedToken.findUnique.mockRejectedValue(
+      new Error('database unavailable')
+    );
 
-    const response = await request('GET', '/api/tags', generateToken(USER_ID, 0));
+    const response = await request(
+      'GET',
+      '/api/tags',
+      generateToken(USER_ID, 0)
+    );
 
     expect(response.status).toBe(500);
     expect(prismaMock.tag.findMany).not.toHaveBeenCalled();
