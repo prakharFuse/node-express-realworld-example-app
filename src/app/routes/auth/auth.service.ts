@@ -3,7 +3,7 @@ import { RegisterInput } from './register-input.model';
 import prisma from '../../../prisma/prisma-client';
 import HttpException from '../../models/http-exception.model';
 import { RegisteredUser } from './registered-user.model';
-import generateToken, { getTokenId, renewToken } from './token.utils';
+import generateToken, { getTokenId, renewToken, TOKEN_LIFETIME_SECONDS } from './token.utils';
 import { TokenPayload } from './token-payload.model';
 import { User } from './user.model';
 
@@ -206,4 +206,51 @@ export const isTokenRevoked = async (token: TokenPayload): Promise<boolean> => {
   ]);
 
   return !user || (token.tokenVersion ?? 0) !== user.tokenVersion || !!revokedToken;
+};
+
+export const logout = async (token: TokenPayload): Promise<void> => {
+  const jti = getTokenId(token);
+  // Not the token's own `exp`: a renewed token of the same session can expire later.
+  const expiresAt = new Date(Date.now() + TOKEN_LIFETIME_SECONDS * 1000);
+
+  await prisma.revokedToken.upsert({
+    where: {
+      jti,
+    },
+    create: {
+      jti,
+      expiresAt,
+    },
+    update: {
+      expiresAt,
+    },
+  });
+
+  try {
+    await prisma.revokedToken.deleteMany({
+      where: {
+        expiresAt: {
+          lt: new Date(),
+        },
+      },
+    });
+  } catch (error) {
+    console.error('Failed to delete expired revoked tokens:', error.message);
+  }
+};
+
+export const logoutAll = async (id: number): Promise<void> => {
+  await prisma.user.update({
+    where: {
+      id,
+    },
+    data: {
+      tokenVersion: {
+        increment: 1,
+      },
+    },
+    select: {
+      id: true,
+    },
+  });
 };

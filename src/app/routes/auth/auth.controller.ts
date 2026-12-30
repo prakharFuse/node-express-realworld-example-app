@@ -1,6 +1,13 @@
 import { NextFunction, Request, Response, Router } from 'express';
 import auth from './auth';
-import { createUser, getCurrentUser, login, updateUser } from './auth.service';
+import {
+  createUser,
+  getCurrentUser,
+  login,
+  logout,
+  logoutAll,
+  updateUser,
+} from './auth.service';
 
 const router = Router();
 
@@ -35,6 +42,42 @@ router.post('/users/login', async (req: Request, res: Response, next: NextFuncti
     next(error);
   }
 });
+
+/**
+ * Logout the current session
+ * @auth required
+ * @route {POST} /users/logout
+ */
+router.post(
+  '/users/logout',
+  auth.required,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await logout(req.auth);
+      res.sendStatus(204);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/**
+ * Logout every session of the current user
+ * @auth required
+ * @route {POST} /users/logout-all
+ */
+router.post(
+  '/users/logout-all',
+  auth.required,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await logoutAll(req.auth?.user?.id);
+      res.sendStatus(204);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 /**
  * Get current user
