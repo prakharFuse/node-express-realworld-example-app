@@ -224,7 +224,7 @@ describe('AuthService', () => {
       prismaMock.user.findUnique.mockResolvedValue(mockedResponse);
 
       // Then
-      await expect(getCurrentUser(id)).resolves.toHaveProperty('token');
+      await expect(getCurrentUser(id, { user: { id } })).resolves.toHaveProperty('token');
     });
   });
 
@@ -254,7 +254,7 @@ describe('AuthService', () => {
       prismaMock.user.update.mockResolvedValue(mockedResponse);
 
       // Then
-      await expect(updateUser(user, user.id)).resolves.toHaveProperty('token');
+      await expect(updateUser(user, user.id, { user: { id: user.id } })).resolves.toHaveProperty('token');
     });
   });
 });

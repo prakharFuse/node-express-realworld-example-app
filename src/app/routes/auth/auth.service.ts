@@ -3,7 +3,8 @@ import { RegisterInput } from './register-input.model';
 import prisma from '../../../prisma/prisma-client';
 import HttpException from '../../models/http-exception.model';
 import { RegisteredUser } from './registered-user.model';
-import generateToken from './token.utils';
+import generateToken, { renewToken } from './token.utils';
+import { TokenPayload } from './token-payload.model';
 import { User } from './user.model';
 
 const checkUserUniqueness = async (email: string, username: string) => {
@@ -57,7 +58,7 @@ export const createUser = async (input: RegisterInput): Promise<RegisteredUser> 
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  const user = await prisma.user.create({
+  const { tokenVersion, ...user } = await prisma.user.create({
     data: {
       username,
       email,
@@ -72,12 +73,13 @@ export const createUser = async (input: RegisterInput): Promise<RegisteredUser> 
       username: true,
       bio: true,
       image: true,
+      tokenVersion: true,
     },
   });
 
   return {
     ...user,
-    token: generateToken(user.id),
+    token: generateToken(user.id, tokenVersion),
   };
 };
 
@@ -104,6 +106,7 @@ export const login = async (userPayload: any) => {
       password: true,
       bio: true,
       image: true,
+      tokenVersion: true,
     },
   });
 
@@ -116,7 +119,7 @@ export const login = async (userPayload: any) => {
         username: user.username,
         bio: user.bio,
         image: user.image,
-        token: generateToken(user.id),
+        token: generateToken(user.id, user.tokenVersion),
       };
     }
   }
@@ -128,7 +131,7 @@ export const login = async (userPayload: any) => {
   });
 };
 
-export const getCurrentUser = async (id: number) => {
+export const getCurrentUser = async (id: number, token: TokenPayload) => {
   const user = (await prisma.user.findUnique({
     where: {
       id,
@@ -144,11 +147,11 @@ export const getCurrentUser = async (id: number) => {
 
   return {
     ...user,
-    token: generateToken(user.id),
+    token: renewToken(token),
   };
 };
 
-export const updateUser = async (userPayload: any, id: number) => {
+export const updateUser = async (userPayload: any, id: number, token: TokenPayload) => {
   const { email, username, password, image, bio } = userPayload;
   let hashedPassword;
 
@@ -178,6 +181,6 @@ export const updateUser = async (userPayload: any, id: number) => {
 
   return {
     ...user,
-    token: generateToken(user.id),
+    token: renewToken(token),
   };
 };
