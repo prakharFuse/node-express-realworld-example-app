@@ -17,6 +17,7 @@ describe('ProfileService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
         followedBy: [],
       };
 
@@ -56,6 +57,7 @@ describe('ProfileService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
         followedBy: [],
       };
 
@@ -68,6 +70,7 @@ describe('ProfileService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
         followedBy: [],
       };
 
@@ -107,6 +110,7 @@ describe('ProfileService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
         followedBy: [],
       };
 
@@ -119,6 +123,7 @@ describe('ProfileService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
         followedBy: [],
       };
 
