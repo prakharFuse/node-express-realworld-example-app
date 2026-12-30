@@ -4,19 +4,11 @@ import { TokenPayload } from './token-payload.model';
 
 export const TOKEN_LIFETIME_SECONDS = 60 * 24 * 60 * 60;
 
-const generateToken = (
-  id: number,
-  tokenVersion: number,
-  jti: string = randomUUID()
-): string =>
-  jwt.sign(
-    { user: { id }, tokenVersion },
-    process.env.JWT_SECRET || 'superSecret',
-    {
-      expiresIn: TOKEN_LIFETIME_SECONDS,
-      jwtid: jti,
-    }
-  );
+const generateToken = (id: number, tokenVersion: number, jti: string = randomUUID()): string =>
+  jwt.sign({ user: { id }, tokenVersion }, process.env.JWT_SECRET || 'superSecret', {
+    expiresIn: TOKEN_LIFETIME_SECONDS,
+    jwtid: jti,
+  });
 
 // Tokens issued before `jti` existed are identified by their user and issue time.
 export const getTokenId = (token: TokenPayload): string =>
