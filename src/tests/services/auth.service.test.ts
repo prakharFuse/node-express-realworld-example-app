@@ -1,6 +1,30 @@
 import * as bcrypt from 'bcryptjs';
-import { createUser, getCurrentUser, login, updateUser } from '../../app/routes/auth/auth.service';
+import * as jwt from 'jsonwebtoken';
 import prismaMock from '../prisma-mock';
+import {
+  createUser,
+  getCurrentUser,
+  login,
+  logout,
+  updateUser,
+} from '../../app/routes/auth/auth.service';
+import { TokenPayload } from '../../app/routes/auth/token-payload.model';
+
+const decode = (token: string) => jwt.decode(token) as TokenPayload;
+
+const mockLoginUser = async (tokenVersion: number) => {
+  // @ts-ignore
+  prismaMock.user.findUnique.mockResolvedValue({
+    id: 123,
+    username: 'RealWorld',
+    email: 'realworld@me',
+    password: await bcrypt.hash('1234', 10),
+    bio: null,
+    image: null,
+    demo: false,
+    tokenVersion,
+  });
+};
 
 describe('AuthService', () => {
   describe('createUser', () => {
@@ -22,6 +46,7 @@ describe('AuthService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
       };
 
       // When
@@ -92,6 +117,7 @@ describe('AuthService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
       };
 
       // When
@@ -122,6 +148,7 @@ describe('AuthService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
       };
 
       // When
@@ -188,6 +215,7 @@ describe('AuthService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
       };
 
       // When
@@ -213,13 +241,14 @@ describe('AuthService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
       };
 
       // When
       prismaMock.user.findUnique.mockResolvedValue(mockedResponse);
 
       // Then
-      await expect(getCurrentUser(id)).resolves.toHaveProperty('token');
+      await expect(getCurrentUser(id, { user: { id } })).resolves.toHaveProperty('token');
     });
   });
 
@@ -242,13 +271,124 @@ describe('AuthService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
       };
 
       // When
       prismaMock.user.update.mockResolvedValue(mockedResponse);
 
       // Then
-      await expect(updateUser(user, user.id)).resolves.toHaveProperty('token');
+      await expect(updateUser(user, user.id, { user: { id: user.id } })).resolves.toHaveProperty('token');
+    });
+  });
+
+  describe('token session', () => {
+    const credentials = { email: 'realworld@me', password: '1234' };
+
+    test('should sign the token version and a session id on login', async () => {
+      await mockLoginUser(3);
+
+      const { token } = await login(credentials);
+
+      expect(decode(token).tokenVersion).toBe(3);
+      expect(decode(token).jti).toEqual(expect.any(String));
+      expect(decode(token).jti).not.toBe('');
+    });
+
+    test('should give each login its own session id', async () => {
+      await mockLoginUser(0);
+
+      const first = await login(credentials);
+      const second = await login(credentials);
+
+      expect(decode(first.token).jti).not.toBe(decode(second.token).jti);
+    });
+
+    test('should not expose the token version on login', async () => {
+      await mockLoginUser(3);
+
+      await expect(login(credentials)).resolves.not.toHaveProperty('tokenVersion');
+    });
+
+    test('should not expose the token version on createUser', async () => {
+      // @ts-ignore
+      prismaMock.user.create.mockResolvedValue({
+        id: 123,
+        username: 'RealWorld',
+        email: 'realworld@me',
+        bio: null,
+        image: null,
+        tokenVersion: 0,
+      });
+
+      await expect(createUser({ username: 'RealWorld', ...credentials })).resolves.not.toHaveProperty(
+        'tokenVersion',
+      );
+    });
+
+    test('should keep the session id and version of the caller on renewal', async () => {
+      // @ts-ignore
+      prismaMock.user.findUnique.mockResolvedValue({ id: 123, tokenVersion: 5 });
+
+      const { token } = await getCurrentUser(123, {
+        user: { id: 123 },
+        tokenVersion: 2,
+        jti: 'session-a',
+      });
+
+      expect(decode(token)).toMatchObject({ jti: 'session-a', tokenVersion: 2 });
+    });
+  });
+
+  describe('logout', () => {
+    const now = new Date('2030-01-01T00:00:00.000Z');
+    const session = { user: { id: 123 }, jti: 'session-a' };
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    test('should revoke the session for 60 days', async () => {
+      const expiresAt = new Date('2030-03-02T00:00:00.000Z');
+
+      await logout(session);
+
+      // @ts-ignore
+      expect(prismaMock.revokedToken.upsert).toHaveBeenCalledWith({
+        where: { jti: 'session-a' },
+        create: { jti: 'session-a', expiresAt },
+        update: { expiresAt },
+      });
+    });
+
+    test('should delete expired revocations', async () => {
+      await logout(session);
+
+      expect(prismaMock.revokedToken.deleteMany).toHaveBeenCalledWith({
+        where: { expiresAt: { lt: now } },
+      });
+    });
+
+    test('should succeed when deleting expired revocations fails', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      prismaMock.revokedToken.deleteMany.mockRejectedValue(new Error('database unavailable'));
+
+      await expect(logout(session)).resolves.toBeUndefined();
+      expect(consoleError).toHaveBeenCalledWith(
+        'Failed to delete expired revoked tokens:',
+        'database unavailable',
+      );
+    });
+
+    test('should fail when the revocation cannot be saved', async () => {
+      prismaMock.revokedToken.upsert.mockRejectedValue(new Error('database unavailable'));
+
+      await expect(logout(session)).rejects.toThrow('database unavailable');
     });
   });
 });

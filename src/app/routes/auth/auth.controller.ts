@@ -1,6 +1,13 @@
 import { NextFunction, Request, Response, Router } from 'express';
 import auth from './auth';
-import { createUser, getCurrentUser, login, updateUser } from './auth.service';
+import {
+  createUser,
+  getCurrentUser,
+  login,
+  logout,
+  logoutAll,
+  updateUser,
+} from './auth.service';
 
 const router = Router();
 
@@ -37,6 +44,42 @@ router.post('/users/login', async (req: Request, res: Response, next: NextFuncti
 });
 
 /**
+ * Logout the current session
+ * @auth required
+ * @route {POST} /users/logout
+ */
+router.post(
+  '/users/logout',
+  auth.required,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await logout(req.auth);
+      res.sendStatus(204);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/**
+ * Logout every session of the current user
+ * @auth required
+ * @route {POST} /users/logout-all
+ */
+router.post(
+  '/users/logout-all',
+  auth.required,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await logoutAll(req.auth?.user?.id);
+      res.sendStatus(204);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/**
  * Get current user
  * @auth required
  * @route {GET} /user
@@ -44,7 +87,7 @@ router.post('/users/login', async (req: Request, res: Response, next: NextFuncti
  */
 router.get('/user', auth.required, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const user = await getCurrentUser(req.auth?.user?.id);
+    const user = await getCurrentUser(req.auth?.user?.id, req.auth);
     res.json({ user });
   } catch (error) {
     next(error);
@@ -60,7 +103,7 @@ router.get('/user', auth.required, async (req: Request, res: Response, next: Nex
  */
 router.put('/user', auth.required, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const user = await updateUser(req.body.user, req.auth?.user?.id);
+    const user = await updateUser(req.body.user, req.auth?.user?.id, req.auth);
     res.json({ user });
   } catch (error) {
     next(error);

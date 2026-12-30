@@ -36,6 +36,7 @@ describe('ArticleService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
       };
 
       const mockedArticleResponse = {
@@ -97,6 +98,7 @@ describe('ArticleService', () => {
         image: null,
         token: '',
         demo: false,
+        tokenVersion: 0,
       };
 
       const mockedArticleResponse = {
